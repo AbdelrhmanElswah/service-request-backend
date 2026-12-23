@@ -1,0 +1,38 @@
+import { Inject } from '@nestjs/common';
+import { Command, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { UnauthorizedError } from '../../shared/domain/domain-error';
+import { USER_CREDENTIALS_READER } from '../../users';
+import type { UserCredentialsReader } from '../../users';
+import { PASSWORD_HASHER, TOKEN_SERVICE } from './auth.ports';
+import type { PasswordHasher, TokenService } from './auth.ports';
+
+export interface LoginResult {
+  accessToken: string;
+}
+
+export class LoginCommand extends Command<LoginResult> {
+  constructor(
+    readonly email: string,
+    readonly password: string,
+  ) {
+    super();
+  }
+}
+
+@CommandHandler(LoginCommand)
+export class LoginHandler implements ICommandHandler<LoginCommand> {
+  constructor(
+    @Inject(USER_CREDENTIALS_READER) private readonly users: UserCredentialsReader,
+    @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
+    @Inject(TOKEN_SERVICE) private readonly tokens: TokenService,
+  ) {}
+
+  async execute({ email, password }: LoginCommand): Promise<LoginResult> {
+    const user = await this.users.findCredentialsByEmail(email);
+    // One error for both cases, so a caller cannot find out which emails exist.
+    if (!user || !(await this.hasher.verify(password, user.passwordHash))) {
+      throw new UnauthorizedError('Invalid credentials');
+    }
+    return { accessToken: await this.tokens.issue({ id: user.id, role: user.role }) };
+  }
+}

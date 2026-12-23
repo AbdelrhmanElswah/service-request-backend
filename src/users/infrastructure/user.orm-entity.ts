@@ -1,12 +1,9 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Role } from '../../shared/domain/actor';
 
-export enum Role {
-  CUSTOMER = 'CUSTOMER',
-  PROVIDER = 'PROVIDER',
-}
-
+/** Persistence model of the users table. It never leaves the infrastructure layer. */
 @Entity('users')
-export class User {
+export class UserOrmEntity {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 

@@ -1,16 +1,17 @@
 import { NestFactory } from '@nestjs/core';
-import { hash } from 'bcryptjs';
 import { DataSource } from 'typeorm';
-import { AppModule } from './app.module';
-import { Role, User } from './users/user.entity';
+import { AppModule } from '../app.module';
+import { BcryptPasswordHasher } from '../auth/infrastructure/bcrypt-password-hasher';
+import { Role } from '../shared/domain/actor';
+import { UserOrmEntity } from '../users/infrastructure/user.orm-entity';
 
 // Test accounts only: registration is out of scope, so users are seeded.
 export const SEED_PASSWORD = 'password123';
 
 export async function seed(dataSource: DataSource): Promise<void> {
-  const passwordHash = await hash(SEED_PASSWORD, 10);
+  const passwordHash = await new BcryptPasswordHasher().hash(SEED_PASSWORD);
   const user = (email: string, role: Role) => ({ email, role, passwordHash });
-  await dataSource.getRepository(User).upsert(
+  await dataSource.getRepository(UserOrmEntity).upsert(
     [
       user('customer1@example.com', Role.CUSTOMER),
       user('customer2@example.com', Role.CUSTOMER),

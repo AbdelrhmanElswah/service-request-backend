@@ -8,7 +8,7 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main",
-    "seed": "ts-node src/seed.ts",
+    "seed": "ts-node src/database/seed.ts",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js"
   },
   "jest": {
@@ -17,8 +17,13 @@
       "json",
       "ts"
     ],
-    "rootDir": "test",
-    "testRegex": ".e2e-spec.ts$",
+    "rootDir": ".",
+    "roots": [
+      "<rootDir>/src",
+      "<rootDir>/test"
+    ],
+    "maxWorkers": 1,
+    "testRegex": "[.-]spec\\.ts$",
     "transform": {
       "^.+\\.ts$": "ts-jest"
     },
@@ -29,6 +34,7 @@
     "@nestjs/common": "^12.7.6",
     "@nestjs/config": "^12.1.2",
     "@nestjs/core": "^12.7.6",
+    "@nestjs/cqrs": "^12.2.0",
     "@nestjs/jwt": "^12.0.6",
     "@nestjs/platform-express": "^12.7.6",
     "@nestjs/swagger": "^12.2.0",
@@ -55,6 +61,6 @@
     "typescript": "^6.0.3"
   },
   "engines": {
-    "node": ">=24.9"
+    "node": ">=24.11"
   }
 }

@@ -1,18 +1,14 @@
 import { createParamDecorator, ExecutionContext, SetMetadata } from '@nestjs/common';
-import { Role } from '../users/user.entity';
-
-/** The verified JWT payload, attached to the request by AuthGuard. */
-export interface AuthUser {
-  sub: string;
-  role: Role;
-}
+import { Actor, Role } from '../domain/actor';
 
 export const IS_PUBLIC = 'isPublic';
+/** Opts a route out of the global AuthGuard. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
 export const ROLES = 'roles';
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES, roles);
 
+/** The Actor that AuthGuard attached to the request after verifying the token. */
 export const CurrentUser = createParamDecorator(
-  (_: unknown, ctx: ExecutionContext): AuthUser => ctx.switchToHttp().getRequest().user,
+  (_: unknown, ctx: ExecutionContext): Actor => ctx.switchToHttp().getRequest().user,
 );

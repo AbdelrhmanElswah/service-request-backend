@@ -4,9 +4,10 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource, In } from 'typeorm';
 import { AppModule } from '../src/app.module';
-import { ServiceRequest } from '../src/requests/service-request.entity';
-import { seed, SEED_PASSWORD } from '../src/seed';
-import { Role, User } from '../src/users/user.entity';
+import { ServiceRequestOrmEntity as ServiceRequest } from '../src/requests/infrastructure/service-request.orm-entity';
+import { seed, SEED_PASSWORD } from '../src/database/seed';
+import { Role } from '../src/shared/domain/actor';
+import { UserOrmEntity as User } from '../src/users/infrastructure/user.orm-entity';
 
 // Runs against the real Postgres database in TEST_DATABASE_URL. Nothing is mocked.
 describe('Service request API', () => {
@@ -41,7 +42,7 @@ describe('Service request API', () => {
   const complete = (id: string, token: string) => api().post(`/requests/${id}/complete`).set(auth(token));
   const cancel = (id: string, token: string) => api().post(`/requests/${id}/cancel`).set(auth(token));
   const listIds = async (token: string): Promise<string[]> =>
-    (await api().get('/requests').set(auth(token)).expect(200)).body.map((r: ServiceRequest) => r.id);
+    (await api().get('/requests').set(auth(token)).expect(200)).body.items.map((r: ServiceRequest) => r.id);
   const stored = (id: string) => db.getRepository(ServiceRequest).findOneByOrFail({ id });
 
   beforeAll(async () => {
