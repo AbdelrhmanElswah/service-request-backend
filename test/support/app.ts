@@ -24,15 +24,20 @@ export interface TestApp {
 
 export const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-/** Boots the whole application against TEST_DATABASE_URL with freshly seeded accounts. */
-export async function bootTestApp(): Promise<TestApp> {
+/**
+ * Boots the whole application against TEST_DATABASE_URL with freshly seeded accounts.
+ * Pass reset: false for a further instance next to one that is already running.
+ */
+export async function bootTestApp({ reset = true } = {}): Promise<TestApp> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication();
   // Listen once up front: supertest would otherwise try to start the server for every parallel request.
   await app.listen(0);
   const db = app.get(DataSource);
-  await db.query('TRUNCATE service_requests, users CASCADE');
-  await seed(db);
+  if (reset) {
+    await db.query('TRUNCATE service_requests, users CASCADE');
+    await seed(db);
+  }
 
   const api = () => request(app.getHttpServer());
   const login = (email: string, password = SEED_PASSWORD) =>

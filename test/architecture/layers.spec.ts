@@ -58,7 +58,8 @@ const TEMPORARY_EXCEPTIONS: string[] = [];
  * list is the complete, reviewed set, and the suite fails if a new one appears.
  */
 const FOREIGN_TABLE_READS: Record<string, string[]> = {
-  // users.is_available, inside the atomic accept statement (must be one statement to stay atomic).
+  // The accept transaction: it locks the provider's row in users and reads users.is_available
+  // in the same transaction as the write, which is what keeps the accept atomic.
   'requests/infrastructure/typeorm-request.repository.ts': ['users'],
 };
 

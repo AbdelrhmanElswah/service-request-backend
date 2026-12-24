@@ -20,6 +20,13 @@ export class ProviderUnavailableError extends ForbiddenError {
   }
 }
 
+/** Only reachable with data the API cannot create: an account has one role. */
+export class CannotAcceptOwnRequestError extends ForbiddenError {
+  constructor() {
+    super('You cannot accept your own request');
+  }
+}
+
 export class ProviderAlreadyHasActiveRequestError extends ConflictError {
   constructor() {
     super('You already have an active request');

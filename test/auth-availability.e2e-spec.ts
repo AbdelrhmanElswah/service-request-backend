@@ -107,6 +107,112 @@ describe('Authentication and provider availability', () => {
       await t.api().get('/requests').set(bearer(valid)).expect(200);
     });
 
+    // Signed with the real secret, as another service sharing it could: the signature is
+    // valid, the claims are not those of an actor of this API.
+    it('answers a correctly signed token with invalid claims as 401, on reads and writes alike', async () => {
+      const user = await userByEmail('customer1@example.com');
+      const requests = () => t.db.query('SELECT count(*)::int AS n FROM service_requests');
+      const before = await requests();
+
+      const claims: Record<string, object> = {
+        'unknown role': { sub: user.id, role: 'ADMIN' },
+        'role in another letter case': { sub: user.id, role: 'customer' },
+        'no role': { sub: user.id },
+        'several roles': { sub: user.id, role: [Role.CUSTOMER, Role.PROVIDER] },
+        'subject not a UUID': { sub: 'abc', role: Role.CUSTOMER },
+        'SQL text as subject': { sub: "' OR '1'='1", role: Role.CUSTOMER },
+        'no subject': { role: Role.CUSTOMER },
+      };
+      for (const [name, payload] of Object.entries(claims)) {
+        const token = await sign(payload);
+        for (const call of [
+          t.api().get('/requests').set(bearer(token)),
+          t.api().get(`/requests/${id}`).set(bearer(token)),
+          t.api().post('/requests').set(bearer(token)).send(coords),
+          t.api().post(`/requests/${id}/accept`).set(bearer(token)),
+          t.api().patch('/providers/me/availability').set(bearer(token)).send({ isAvailable: true }),
+        ]) {
+          const res = await call;
+          expect({ name, status: res.status, body: res.body }).toEqual({ name, status: 401, body: unauthorized });
+        }
+      }
+      expect(await requests()).toEqual(before);
+      expect((await userByEmail('customer1@example.com')).isAvailable).toBe(false);
+    });
+
+    // The role in a token is a claim. What counts is the role stored for the user it names.
+    describe('a correctly signed token is checked against the stored account', () => {
+      const requests = async (): Promise<number> => (await t.db.query('SELECT count(*)::int AS n FROM service_requests'))[0].n;
+      const everyRoute = (token: string) => ({
+        'list': t.api().get('/requests').set(bearer(token)),
+        'get one': t.api().get(`/requests/${id}`).set(bearer(token)),
+        'create': t.api().post('/requests').set(bearer(token)).send(coords),
+        'accept': t.api().post(`/requests/${id}/accept`).set(bearer(token)),
+        'complete': t.api().post(`/requests/${id}/complete`).set(bearer(token)),
+        'cancel': t.api().post(`/requests/${id}/cancel`).set(bearer(token)),
+        'set availability': t.api().patch('/providers/me/availability').set(bearer(token)).send({ isAvailable: true }),
+      });
+      const expectUnauthorizedEverywhere = async (token: string) => {
+        for (const [route, call] of Object.entries(everyRoute(token))) {
+          const res = await call;
+          expect({ route, status: res.status, body: res.body }).toEqual({ route, status: 401, body: unauthorized });
+        }
+      };
+
+      it('accepts a customer token and a provider token that claim the stored role', async () => {
+        const [customer, provider] = [await t.newCustomer(), await t.newProvider(false)];
+        const asCustomer = await sign({ sub: customer.id, role: Role.CUSTOMER });
+        const asProvider = await sign({ sub: provider.id, role: Role.PROVIDER });
+
+        const created = await t.api().post('/requests').set(bearer(asCustomer)).send(coords).expect(201);
+        expect(created.body.customerId).toBe(customer.id);
+        await t.api().get('/requests').set(bearer(asCustomer)).expect(200);
+
+        expect((await setAvailability(asProvider, { isAvailable: true }).expect(200)).body).toEqual({ id: provider.id, isAvailable: true });
+        expect((await t.api().post(`/requests/${created.body.id}/accept`).set(bearer(asProvider)).expect(200)).body.providerId).toBe(provider.id);
+      });
+
+      it('rejects a customer whose token claims to be a provider, and changes nothing', async () => {
+        const customer = await t.newCustomer();
+        const pending = (await t.api().post('/requests').set(bearer(customer.token)).send(coords).expect(201)).body.id;
+        const before = await requests();
+        const forged = await sign({ sub: customer.id, role: Role.PROVIDER });
+
+        await expectUnauthorizedEverywhere(forged);
+        expect((await t.api().post(`/requests/${pending}/accept`).set(bearer(forged))).body).toEqual(unauthorized);
+
+        expect(await users().findOneByOrFail({ id: customer.id })).toMatchObject({ role: Role.CUSTOMER, isAvailable: false });
+        expect(await t.db.query('SELECT status, provider_id FROM service_requests WHERE id = $1', [pending])).toEqual([
+          { status: 'PENDING', provider_id: null },
+        ]);
+        expect(await requests()).toBe(before);
+      });
+
+      it('rejects a provider whose token claims to be a customer, and creates nothing', async () => {
+        const provider = await t.newProvider();
+        const before = await requests();
+
+        await expectUnauthorizedEverywhere(await sign({ sub: provider.id, role: Role.CUSTOMER }));
+
+        expect(await requests()).toBe(before);
+        // The real token of the same account still works.
+        await t.api().get('/requests').set(bearer(provider.token)).expect(200);
+      });
+
+      it('rejects the token of a user who has been deleted, with 401 and not a database error', async () => {
+        const [customer, provider] = [await t.newCustomer(), await t.newProvider()];
+        await t.api().get('/requests').set(bearer(customer.token)).expect(200);
+        await t.api().get('/requests').set(bearer(provider.token)).expect(200);
+        const before = await requests();
+
+        await users().delete([customer.id, provider.id]);
+
+        await expectUnauthorizedEverywhere(customer.token);
+        await expectUnauthorizedEverywhere(provider.token);
+        expect(await requests()).toBe(before);
+      });
+    });
+
     it('answers a wrong role with the same 403 body on every role-restricted route', async () => {
       const customer = await t.tokenFor('customer1@example.com');
       const provider = await t.tokenFor('provider1@example.com');

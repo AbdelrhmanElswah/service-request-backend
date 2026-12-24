@@ -19,8 +19,9 @@ export class AcceptRequestHandler implements ICommandHandler<AcceptRequestComman
   constructor(@Inject(REQUEST_REPOSITORY) private readonly requests: RequestRepository) {}
 
   async execute({ requestId, providerId }: AcceptRequestCommand): Promise<RequestView> {
-    // The decision is made by the database in one atomic statement. Nothing is checked here
-    // first: any check made before the write could be invalidated by a concurrent accept.
+    // The decision is made by the database in one short transaction. Nothing is checked here
+    // first: any check made before it could be invalidated by a concurrent accept or by the
+    // provider changing availability.
     await this.requests.assignIfPending(requestId, providerId);
 
     // Reading afterwards only explains the outcome to the caller; it decides nothing.

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Inject } from '@nestjs/common';
 import { Command, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { UnauthorizedError } from '../../shared/domain/domain-error';
@@ -21,16 +22,23 @@ export class LoginCommand extends Command<LoginResult> {
 
 @CommandHandler(LoginCommand)
 export class LoginHandler implements ICommandHandler<LoginCommand> {
+  /** The hash of a password nobody knows, compared against when the email is unknown. */
+  private readonly decoyHash: Promise<string>;
+
   constructor(
     @Inject(USER_CREDENTIALS_READER) private readonly users: UserCredentialsReader,
     @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
     @Inject(TOKEN_SERVICE) private readonly tokens: TokenService,
-  ) {}
+  ) {
+    this.decoyHash = hasher.hash(randomUUID());
+  }
 
   async execute({ email, password }: LoginCommand): Promise<LoginResult> {
     const user = await this.users.findCredentialsByEmail(email);
-    // One error for both cases, so a caller cannot find out which emails exist.
-    if (!user || !(await this.hasher.verify(password, user.passwordHash))) {
+    // A caller must not find out which emails exist: both failures give one error, and both
+    // cost one hash comparison, so the response time does not tell them apart either.
+    const matches = await this.hasher.verify(password, user?.passwordHash ?? (await this.decoyHash));
+    if (!user || !matches) {
       throw new UnauthorizedError('Invalid credentials');
     }
     return { accessToken: await this.tokens.issue({ id: user.id, role: user.role }) };

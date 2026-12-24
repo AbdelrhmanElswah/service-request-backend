@@ -42,6 +42,28 @@ describe('JwtTokenService', () => {
     expect(await tokens.verify(await service('test-secret', -10).issue(actor))).toBeNull();
   });
 
+  it.each([
+    ['an unknown role', { sub: actor.id, role: 'ADMIN' }],
+    ['a role in another letter case', { sub: actor.id, role: 'customer' }],
+    ['no role', { sub: actor.id }],
+    ['several roles', { sub: actor.id, role: [Role.CUSTOMER, Role.PROVIDER] }],
+    ['a subject that is not a UUID', { sub: 'abc', role: Role.CUSTOMER }],
+    ['SQL text as the subject', { sub: "' OR '1'='1", role: Role.CUSTOMER }],
+    ['no subject', { role: Role.CUSTOMER }],
+  ])('rejects a correctly signed token with %s', async (_case, claims) => {
+    const signed = await new JwtService({ secret: 'test-secret' }).signAsync(claims, { expiresIn: 60 });
+
+    expect(await tokens.verify(signed)).toBeNull();
+  });
+
+  it('rejects a correctly signed token that never expires', async () => {
+    const claims = { sub: actor.id, role: actor.role };
+    const signer = new JwtService({ secret: 'test-secret' });
+
+    expect(await tokens.verify(await signer.signAsync(claims, { expiresIn: 60 }))).toEqual(actor);
+    expect(await tokens.verify(await signer.signAsync(claims))).toBeNull();
+  });
+
   it('rejects a token whose payload was tampered with', async () => {
     const [header, , signature] = (await tokens.issue(actor)).split('.');
     const forged = Buffer.from(JSON.stringify({ sub: actor.id, role: Role.PROVIDER })).toString('base64url');

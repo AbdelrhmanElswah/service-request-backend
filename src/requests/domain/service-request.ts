@@ -46,8 +46,8 @@ export interface ServiceRequestProps {
  * A snapshot of a service request, plus the rules for reading it.
  *
  * State changes are never made by mutating this object and saving it: that would be a
- * read-then-write, which two concurrent callers could both pass. They are single conditional
- * statements in the repository. The methods below interpret the state found afterwards.
+ * read-then-write, which two concurrent callers could both pass. They are conditional writes
+ * in the repository. The methods below interpret the state found afterwards.
  */
 export class ServiceRequest implements ServiceRequestProps {
   readonly id!: string;

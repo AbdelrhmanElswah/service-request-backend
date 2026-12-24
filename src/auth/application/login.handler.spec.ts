@@ -6,10 +6,17 @@ import { LoginCommand, LoginHandler } from './login.handler';
 describe('LoginHandler', () => {
   const provider = { id: 'provider-1', role: Role.PROVIDER, passwordHash: 'hashed:secret' };
   const issuedFor: Actor[] = [];
+  const compared: string[] = [];
 
   const handler = new LoginHandler(
     { findCredentialsByEmail: async (email) => (email === 'known@example.com' ? provider : null) },
-    { hash: async (plain) => `hashed:${plain}`, verify: async (plain, hash) => hash === `hashed:${plain}` },
+    {
+      hash: async (plain) => `hashed:${plain}`,
+      verify: async (plain, hash) => {
+        compared.push(hash);
+        return hash === `hashed:${plain}`;
+      },
+    },
     {
       issue: async (actor) => {
         issuedFor.push(actor);
@@ -19,7 +26,10 @@ describe('LoginHandler', () => {
     },
   );
 
-  beforeEach(() => (issuedFor.length = 0));
+  beforeEach(() => {
+    issuedFor.length = 0;
+    compared.length = 0;
+  });
 
   it('issues a token for the id and role of the user who logged in', async () => {
     const result = await handler.execute(new LoginCommand('known@example.com', 'secret'));
@@ -39,5 +49,18 @@ describe('LoginHandler', () => {
 
     expect(unknownEmail).toBeInstanceOf(UnauthorizedError);
     expect(unknownEmail.message).toBe(wrongPassword.message);
+  });
+
+  // Skipping the comparison for an unknown email would answer faster and reveal that it is unknown.
+  it('compares a password hash for an unknown email too, against a hash that no password matches', async () => {
+    await handler.execute(new LoginCommand('known@example.com', 'wrong')).catch(() => undefined);
+    await handler.execute(new LoginCommand('nobody@example.com', 'secret')).catch(() => undefined);
+    await handler.execute(new LoginCommand('nobody@example.com', '')).catch(() => undefined);
+
+    expect(compared).toHaveLength(3);
+    expect(compared[0]).toBe(provider.passwordHash);
+    expect(compared[1]).not.toBe(provider.passwordHash);
+    expect(compared[2]).toBe(compared[1]);
+    expect(issuedFor).toEqual([]);
   });
 });
